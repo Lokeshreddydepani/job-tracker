@@ -1,8 +1,8 @@
 import os
-import jwt 
+import jwt #A JWT is a small signed text that holds a few facts.
 from datetime import datetime,timedelta,timezone
 #OAuth2PasswordRequestForm is a standard login form.
-from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 
 import bcrypt
 
@@ -47,6 +47,29 @@ def get_db():
     finally:
         db.close()
 
+#secret_key:Only your server knows it
+SECRET_KEY =os.environ.get("SECRET_KEY","dev-secret-change-me")
+ALGORITHM ="HS256"
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+'''get_current_user reads the token from the request, 
+  checks the signature and expiry, finds the user, and returns them.'''
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+    error = HTTPException(
+        status_code=401,
+        detail="Invalid or expired token",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError):
+        raise error
+    user = db.get(UserDB, user_id)
+    if user is None:
+        raise error
+    return user
+
  
 
 app=FastAPI()
@@ -67,14 +90,13 @@ def home():
     return {"message": "Job Tracker is running"}
 
 @app.get("/jobs", response_model=list[JobOut])
-
 #list_jobs now reads every row with db.query(JobDB)
-def list_jobs(db: Session = Depends(get_db)):
-    return db.query(JobDB).all()
+def list_jobs(db: Session = Depends(get_db),user: UserDB= Depends(get_current_user)):
+    return db.query(JobDB) .filter(JobDB.user_id == user_id).all()
 
 @app.post("/jobs", response_model=JobOut)
-def add_job(job: JobIn, db: Session = Depends(get_db)):
-    new_job = JobDB(**job.model_dump())
+def add_job(job: JobIn, db: Session = Depends(get_db), user: UserDB = Depends(get_current_user)):
+    new_job = JobDB(**job.model_dump(), user_id= user.id)
     db.add(new_job) #stage it
     db.commit() #commit->save it for real
     db.refresh(new_job) # load it
@@ -137,9 +159,7 @@ def signup(data: SignupIn,db: Session = Depends(get_db)):
     db.refresh(user)
     return user
 
-#secret_key:Only your server knows it
-SECRET_KEY =os.environ.get("SECRET_KEY","dev-secret-change-me")
-ALGORITHM ="HS256"
+
 
 def create_token(user_id: int) ->str:
     payload = {
