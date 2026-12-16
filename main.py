@@ -1,7 +1,9 @@
+import bcrypt
+
 from fastapi import FastAPI, Depends,HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict
-from sqlalchemy import create_engine,Column,Integer,String
+from pydantic import BaseModel, ConfigDict,Field
+from sqlalchemy import create_engine,Column,Integer,String,ForeignKey
 from sqlalchemy.orm import declarative_base,sessionmaker,Session
 
 #---Datebase setup---
@@ -14,13 +16,21 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False)
 Base = declarative_base()
 #primary_key=True means each job gets its own 
 #create table if soednt still exist by base.cretae_all
+
+#hashed_password. We store a scrambled password, never the real one.
+class UserDB(Base) :
+    __tablename__ = "users"
+    id = Column(Integer,primary_key = True,index=True)
+    email= Column(String,unique= True,nullable= False,index=True)
+    hashed_password = Column(String,nullable=False)
+
 class JobDB(Base):
     __tablename__ = "jobs"
     id = Column(Integer, primary_key=True, index=True)
     company = Column(String, nullable=False)
     role = Column(String, nullable=False)
     status = Column(String, nullable=False, default="applied")
-
+    user_id = Column(Integer,ForeignKey("users.id"),nullable=True)
 Base.metadata.create_all(bind=engine)
 
 #et_db() opens a database session for each request and closes it afterwards.
@@ -96,3 +106,27 @@ def delete_job(job_id: int,db: Session = Depends(get_db)):
 @app.get("/app")
 def web_page():
     return FileResponse("index.html")
+
+class SignupIn(BaseModel):
+    email: str
+    password: str = Field(min_length=6,max_length= 72)#The 72 limit is a bcrypt rule.
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    model_config = ConfigDict(from_attributes= True)
+
+@app.post("/signup",response_model=UserOut)
+def signup(data: SignupIn,db: Session = Depends(get_db)):
+    email = data.email.strip().lower()
+    #.strip().lower() cleans the email, so Test@Mail.com and test@mail.com
+    existing = db.query(UserDB).filter(UserDB.email == email).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    #bcrypt.gensalt() adds random data to each hash, so two users with the same password get different hashes.
+    hashed = bcrypt.hashpw(data.password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    user = UserDB(email=email, hashed_password=hashed)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
