@@ -1,3 +1,9 @@
+import os
+import jwt 
+from datetime import datetime,timedelta,timezone
+#OAuth2PasswordRequestForm is a standard login form.
+from fastapi.security import OAuth2PasswordRequestForm
+
 import bcrypt
 
 from fastapi import FastAPI, Depends,HTTPException
@@ -130,3 +136,30 @@ def signup(data: SignupIn,db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     return user
+
+#secret_key:Only your server knows it
+SECRET_KEY =os.environ.get("SECRET_KEY","dev-secret-change-me")
+ALGORITHM ="HS256"
+
+def create_token(user_id: int) ->str:
+    payload = {
+        "sub": str(user_id),
+        "exp": datetime.now(timezone.utc)+ timedelta(hours=12),
+    }
+    return jwt.encode(payload,SECRET_KEY,algorithm=ALGORITHM)
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str
+
+@app.post("/login",response_model=TokenOut)
+def login(form: OAuth2PasswordRequestForm = Depends(),db: Session =Depends(get_db)):
+    email= form.username.strip().lower()
+    user = db.query(UserDB).filter(UserDB.email==email).first()
+    #bcrypt.checkpw hashes the typed password and compares it with the stored hash
+    password_ok = user is not None and bcrypt.checkpw(
+        form.password.encode("utf-8"), user.hashed_password.encode("utf-8")
+    )
+    if not password_ok :
+        raise HTTPException(status_code=401,detail="Incorrect email or password")
+    return {"access_token": create_token(user.id), "token_type": "bearer"}
