@@ -1,0 +1,98 @@
+from fastapi import FastAPI, Depends,HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import create_engine,Column,Integer,String
+from sqlalchemy.orm import declarative_base,sessionmaker,Session
+
+#---Datebase setup---
+
+#connect DB file by create engine
+engine = create_engine("sqlite:///./jobs.db", connect_args={"check_same_thread": False})
+#A session is a short conversation with the database
+SessionLocal = sessionmaker(bind=engine, autoflush=False)
+
+Base = declarative_base()
+#primary_key=True means each job gets its own 
+#create table if soednt still exist by base.cretae_all
+class JobDB(Base):
+    __tablename__ = "jobs"
+    id = Column(Integer, primary_key=True, index=True)
+    company = Column(String, nullable=False)
+    role = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="applied")
+
+Base.metadata.create_all(bind=engine)
+
+#et_db() opens a database session for each request and closes it afterwards.
+def get_db(): 
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+ 
+
+app=FastAPI()
+#jobs = [] #temporary storage
+
+class JobIn(BaseModel):
+    company: str
+    role: str
+    status: str= "applied"
+
+class JobOut(JobIn):
+    id: int
+    model_config= ConfigDict(from_attributes=True)
+
+
+@app.get("/")
+def home():
+    return {"message": "Job Tracker is running"}
+
+@app.get("/jobs", response_model=list[JobOut])
+
+#list_jobs now reads every row with db.query(JobDB)
+def list_jobs(db: Session = Depends(get_db)):
+    return db.query(JobDB).all()
+
+@app.post("/jobs", response_model=JobOut)
+def add_job(job: JobIn, db: Session = Depends(get_db)):
+    new_job = JobDB(**job.model_dump())
+    db.add(new_job) #stage it
+    db.commit() #commit->save it for real
+    db.refresh(new_job) # load it
+    return new_job
+
+class StatusUpdate(BaseModel):
+    status: str
+
+#PUT is the request type used for changing existing data
+@app.put("/jobs/{job_id}",response_model=JobOut)
+def update_status(job_id: int,update: StatusUpdate,db: Session = Depends(get_db)):
+    job = db.query(JobDB).filter(JobDB.id == job_id).first()
+    if job is None:
+        raise HTTPException(status_code=404,detail="Job not found")
+    job.status = update_status
+    db.commit()
+    db.refresh(job)
+    return job
+'''jobs/{job_id} puts the job's number in the address. Visiting /jobs/2 sets job_id to 2.
+.filter(JobDB.id == job_id).first() finds that one row, or gives None if it doesn't exist.
+If there's no such job, we return a 404 error with a clear message, instead of crashing.
+Otherwise we change the status, commit to save it, and return the updated job.'''
+
+#db.delete(job) marks the row for removal
+#DELETE is the request type for removing data.
+@app.delete("/jobs/{job_id}")
+def delete_job(job_id: int,db: Session = Depends(get_db)):
+    job = db.query(JobDB).filter(JobDB.id==job_id).first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    db.delete(job)
+    db.commit()
+    return {"message": "Job deleted"}
+
+@app.get("/app")
+def web_page():
+    return FileResponse("index.html")

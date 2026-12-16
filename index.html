@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Tracker</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 32px auto; padding: 0 16px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+  input, select, button { padding: 8px; font-size: 16px; }
+  .job { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+         border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+  <h1>Job Tracker</h1>
+
+  <form id="add-form">
+    <input id="company" placeholder="Company" required>
+    <input id="role" placeholder="Role" required>
+    <button type="submit">Add job</button>
+  </form>
+
+  <div id="list"></div>
+
+<script>
+const statuses = ["applied", "interview", "offer", "rejected"];
+
+async function loadJobs() {
+  const res = await fetch("/jobs");
+  const jobs = await res.json();
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  for (const job of jobs) {
+    const div = document.createElement("div");
+    div.className = "job";
+    const options = statuses.map(s =>
+      `<option value="${s}" ${s === job.status ? "selected" : ""}>${s}</option>`).join("");
+    div.innerHTML = `
+      <span><b>${job.company}</b> - ${job.role}</span>
+      <span>
+        <select onchange="changeStatus(${job.id}, this.value)">${options}</select>
+        <button onclick="removeJob(${job.id})">Delete</button>
+      </span>`;
+    list.appendChild(div);
+  }
+}
+
+document.getElementById("add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await fetch("/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      company: document.getElementById("company").value,
+      role: document.getElementById("role").value
+    })
+  });
+  e.target.reset();
+  loadJobs();
+});
+
+async function changeStatus(id, status) {
+  await fetch(`/jobs/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status })
+  });
+  loadJobs();
+}
+
+async function removeJob(id) {
+  await fetch(`/jobs/${id}`, { method: "DELETE" });
+  loadJobs();
+}
+
+loadJobs();
+</script>
+</body>
+</html>
