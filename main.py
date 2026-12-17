@@ -1,3 +1,5 @@
+from dotenv import load_dotenv
+load_dotenv()
 import os
 import jwt #A JWT is a small signed text that holds a few facts.
 from datetime import datetime,timedelta,timezone
@@ -15,7 +17,12 @@ from sqlalchemy.orm import declarative_base,sessionmaker,Session
 #---Datebase setup---
 
 #connect DB file by create engine
-engine = create_engine("sqlite:///./jobs.db", connect_args={"check_same_thread": False})
+DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./jobs.db")
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(DATABASE_URL, connect_args=connect_args)
 #A session is a short conversation with the database
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
@@ -48,7 +55,7 @@ def get_db():
         db.close()
 
 #secret_key:Only your server knows it
-SECRET_KEY =os.environ.get("SECRET_KEY","dev-secret-change-me")
+SECRET_KEY =os.environ["SECRET_KEY"]
 ALGORITHM ="HS256"
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
