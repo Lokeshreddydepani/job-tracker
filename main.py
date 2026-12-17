@@ -92,7 +92,7 @@ def home():
 @app.get("/jobs", response_model=list[JobOut])
 #list_jobs now reads every row with db.query(JobDB)
 def list_jobs(db: Session = Depends(get_db),user: UserDB= Depends(get_current_user)):
-    return db.query(JobDB) .filter(JobDB.user_id == user_id).all()
+    return db.query(JobDB) .filter(JobDB.user_id == user.id).all()
 
 @app.post("/jobs", response_model=JobOut)
 def add_job(job: JobIn, db: Session = Depends(get_db), user: UserDB = Depends(get_current_user)):
