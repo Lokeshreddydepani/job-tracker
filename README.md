@@ -116,3 +116,8 @@ job-tracker/
 
 **YOUR NAME**
 [LinkedIn](https://linkedin.com/in/your-link) · [GitHub](https://github.com/YOUR-USERNAME) · your-email@example.com
+
+
+1. create_all. Your two sentences contradict each other. The correct version is that create_all checks whether each table exists and creates only the missing ones. If a table is already there, it skips it and never changes it. That's why your old jobs table stayed without user_id.
+
+2. Migration. This one is right. Each change to the database structure is saved in a numbered file, and a tool runs those files in order to bring the live database up to date.

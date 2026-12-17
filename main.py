@@ -106,12 +106,12 @@ class StatusUpdate(BaseModel):
     status: str
 
 #PUT is the request type used for changing existing data
-@app.put("/jobs/{job_id}",response_model=JobOut)
-def update_status(job_id: int,update: StatusUpdate,db: Session = Depends(get_db)):
-    job = db.query(JobDB).filter(JobDB.id == job_id).first()
+@app.put("/jobs/{job_id}", response_model=JobOut)
+def update_status(job_id: int, update: StatusUpdate, db: Session = Depends(get_db), user: UserDB = Depends(get_current_user)):
+    job = db.query(JobDB).filter(JobDB.id == job_id, JobDB.user_id == user.id).first()
     if job is None:
-        raise HTTPException(status_code=404,detail="Job not found")
-    job.status = update_status
+        raise HTTPException(status_code=404, detail="Job not found")
+    job.status = update.status
     db.commit()
     db.refresh(job)
     return job
@@ -123,8 +123,8 @@ Otherwise we change the status, commit to save it, and return the updated job.''
 #db.delete(job) marks the row for removal
 #DELETE is the request type for removing data.
 @app.delete("/jobs/{job_id}")
-def delete_job(job_id: int,db: Session = Depends(get_db)):
-    job = db.query(JobDB).filter(JobDB.id==job_id).first()
+def delete_job(job_id: int, db: Session = Depends(get_db), user: UserDB = Depends(get_current_user)):
+    job = db.query(JobDB).filter(JobDB.id == job_id, JobDB.user_id == user.id).first()
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     db.delete(job)

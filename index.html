@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,49 +7,144 @@
 <title>Job Tracker</title>
 <style>
   body { font-family: system-ui, sans-serif; max-width: 640px; margin: 32px auto; padding: 0 16px; }
-  form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
   input, select, button { padding: 8px; font-size: 16px; }
   .job { display: flex; align-items: center; justify-content: space-between; gap: 8px;
          border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  #message { color: #c0392b; min-height: 1.2em; }
 </style>
 </head>
 <body>
   <h1>Job Tracker</h1>
 
-  <form id="add-form">
-    <input id="company" placeholder="Company" required>
-    <input id="role" placeholder="Role" required>
-    <button type="submit">Add job</button>
-  </form>
+  <div id="auth-box">
+    <form id="auth-form">
+      <input id="email" type="email" placeholder="Email" required>
+      <input id="password" type="password" placeholder="Password (min 8 characters)" required minlength="8">
+      <button type="submit">Log in</button>
+      <button type="button" id="signup-btn">Sign up</button>
+    </form>
+    <p id="message"></p>
+  </div>
 
-  <div id="list"></div>
+  <div id="app-box" hidden>
+    <p><button id="logout-btn">Log out</button></p>
+    <form id="add-form">
+      <input id="company" placeholder="Company" required>
+      <input id="role" placeholder="Role" required>
+      <button type="submit">Add job</button>
+    </form>
+    <div id="list"></div>
+  </div>
 
 <script>
 const statuses = ["applied", "interview", "offer", "rejected"];
+let token = localStorage.getItem("token");
+
+const authBox = document.getElementById("auth-box");
+const appBox = document.getElementById("app-box");
+const message = document.getElementById("message");
+const list = document.getElementById("list");
+
+function render() {
+  authBox.hidden = !!token;
+  appBox.hidden = !token;
+  if (token) loadJobs();
+}
+
+function logout() {
+  token = null;
+  localStorage.removeItem("token");
+  render();
+}
+
+// Every request to a protected endpoint goes through this function
+async function api(path, options = {}) {
+  const headers = { ...(options.headers || {}), Authorization: "Bearer " + token };
+  const res = await fetch(path, { ...options, headers });
+  if (res.status === 401) {
+    logout();
+    throw new Error("Session expired");
+  }
+  return res;
+}
+
+async function login(email, password) {
+  const body = new URLSearchParams({ username: email, password: password });
+  const res = await fetch("/login", { method: "POST", body });
+  if (!res.ok) {
+    message.textContent = "Incorrect email or password";
+    return;
+  }
+  const data = await res.json();
+  token = data.access_token;
+  localStorage.setItem("token", token);
+  message.textContent = "";
+  render();
+}
+
+document.getElementById("auth-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  login(document.getElementById("email").value, document.getElementById("password").value);
+});
+
+document.getElementById("signup-btn").addEventListener("click", async () => {
+  const form = document.getElementById("auth-form");
+  if (!form.reportValidity()) return;
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+  const res = await fetch("/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: email, password: password })
+  });
+  if (res.ok) {
+    await login(email, password);
+  } else {
+    const err = await res.json();
+    message.textContent = typeof err.detail === "string" ? err.detail : "Please check your email and password";
+  }
+});
+
+document.getElementById("logout-btn").addEventListener("click", logout);
 
 async function loadJobs() {
-  const res = await fetch("/jobs");
+  const res = await api("/jobs");
   const jobs = await res.json();
-  const list = document.getElementById("list");
-  list.innerHTML = "";
+  list.replaceChildren();
   for (const job of jobs) {
     const div = document.createElement("div");
     div.className = "job";
-    const options = statuses.map(s =>
-      `<option value="${s}" ${s === job.status ? "selected" : ""}>${s}</option>`).join("");
-    div.innerHTML = `
-      <span><b>${job.company}</b> - ${job.role}</span>
-      <span>
-        <select onchange="changeStatus(${job.id}, this.value)">${options}</select>
-        <button onclick="removeJob(${job.id})">Delete</button>
-      </span>`;
+
+    const label = document.createElement("span");
+    const bold = document.createElement("b");
+    bold.textContent = job.company;
+    label.append(bold, " - " + job.role);
+
+    const controls = document.createElement("span");
+    const select = document.createElement("select");
+    for (const s of statuses) {
+      const option = document.createElement("option");
+      option.value = s;
+      option.textContent = s;
+      if (s === job.status) option.selected = true;
+      select.appendChild(option);
+    }
+    select.addEventListener("change", () => changeStatus(job.id, select.value));
+
+    const del = document.createElement("button");
+    del.textContent = "Delete";
+    del.addEventListener("click", () => removeJob(job.id));
+
+    controls.append(select, del);
+    div.append(label, controls);
     list.appendChild(div);
   }
 }
 
 document.getElementById("add-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  await fetch("/jobs", {
+  await api("/jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -61,20 +157,20 @@ document.getElementById("add-form").addEventListener("submit", async (e) => {
 });
 
 async function changeStatus(id, status) {
-  await fetch(`/jobs/${id}`, {
+  await api("/jobs/" + id, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status })
+    body: JSON.stringify({ status: status })
   });
   loadJobs();
 }
 
 async function removeJob(id) {
-  await fetch(`/jobs/${id}`, { method: "DELETE" });
+  await api("/jobs/" + id, { method: "DELETE" });
   loadJobs();
 }
 
-loadJobs();
+render();
 </script>
 </body>
 </html>
