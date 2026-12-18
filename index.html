@@ -12,6 +12,8 @@
   .job { display: flex; align-items: center; justify-content: space-between; gap: 8px;
          border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
   #message { color: #c0392b; min-height: 1.2em; }
+    .meta { color: #666; font-size: 14px; }
+
 </style>
 </head>
 <body>
@@ -29,9 +31,11 @@
 
   <div id="app-box" hidden>
     <p><button id="logout-btn">Log out</button></p>
-    <form id="add-form">
+       <form id="add-form">
       <input id="company" placeholder="Company" required>
       <input id="role" placeholder="Role" required>
+      <input id="notes" placeholder="Notes (optional)">
+      <input id="interview_date" type="date" title="Interview date">
       <button type="submit">Add job</button>
     </form>
     <div id="list"></div>
@@ -121,6 +125,19 @@ async function loadJobs() {
     bold.textContent = job.company;
     label.append(bold, " - " + job.role);
 
+        if (job.interview_date) {
+      const d = document.createElement("div");
+      d.className = "meta";
+      d.textContent = "Interview: " + job.interview_date;
+      label.appendChild(d);
+    }
+    if (job.notes) {
+      const n = document.createElement("div");
+      n.className = "meta";
+      n.textContent = job.notes;
+      label.appendChild(n);
+    }
+
     const controls = document.createElement("span");
     const select = document.createElement("select");
     for (const s of statuses) {
@@ -149,7 +166,9 @@ document.getElementById("add-form").addEventListener("submit", async (e) => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       company: document.getElementById("company").value,
-      role: document.getElementById("role").value
+      role: document.getElementById("role").value,
+      notes: document.getElementById("notes").value || null,
+      interview_date: document.getElementById("interview_date").value || null
     })
   });
   e.target.reset();

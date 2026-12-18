@@ -2,7 +2,7 @@ from dotenv import load_dotenv
 load_dotenv()
 import os
 import jwt #A JWT is a small signed text that holds a few facts.
-from datetime import datetime,timedelta,timezone
+from datetime import datetime,timedelta,timezone,date
 #OAuth2PasswordRequestForm is a standard login form.
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 
@@ -11,7 +11,7 @@ import bcrypt
 from fastapi import FastAPI, Depends,HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict,Field
-from sqlalchemy import create_engine,Column,Integer,String,ForeignKey
+from sqlalchemy import create_engine,Column,Integer,String,ForeignKey,Text,Date
 from sqlalchemy.orm import declarative_base,sessionmaker,Session
 
 #---Datebase setup---
@@ -44,6 +44,8 @@ class JobDB(Base):
     role = Column(String, nullable=False)
     status = Column(String, nullable=False, default="applied")
     user_id = Column(Integer,ForeignKey("users.id"),nullable=True)
+    notes = Column(Text, nullable=True)
+    interview_date = Column(Date, nullable=True)
 Base.metadata.create_all(bind=engine)
 
 #et_db() opens a database session for each request and closes it afterwards.
@@ -86,7 +88,9 @@ class JobIn(BaseModel):
     company: str
     role: str
     status: str= "applied"
-
+    notes: str | None = None
+    interview_date: date | None = None
+    
 class JobOut(JobIn):
     id: int
     model_config= ConfigDict(from_attributes=True)
