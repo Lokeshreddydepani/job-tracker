@@ -133,6 +133,16 @@ Otherwise we change the status, commit to save it, and return the updated job.''
 
 #db.delete(job) marks the row for removal
 #DELETE is the request type for removing data.
+
+class JobUpdate(BaseModel):
+    company : str | None = None
+    roll: str | None = None
+
+    status : str | None = None
+    notes : str | None = None
+    interview_date : str | None = None
+
+
 @app.delete("/jobs/{job_id}")
 def delete_job(job_id: int, db: Session = Depends(get_db), user: UserDB = Depends(get_current_user)):
     job = db.query(JobDB).filter(JobDB.id == job_id, JobDB.user_id == user.id).first()
@@ -194,3 +204,24 @@ def login(form: OAuth2PasswordRequestForm = Depends(),db: Session =Depends(get_d
     if not password_ok :
         raise HTTPException(status_code=401,detail="Incorrect email or password")
     return {"access_token": create_token(user.id), "token_type": "bearer"}
+
+@app.patch("/jobs/{job_id}", response_model=JobOut)
+def update_job(job_id: int, update: JobUpdate,
+               db: Session = Depends(get_db),
+               user: UserDB = Depends(get_current_user)):
+    job = db.query(JobDB).filter(JobDB.id == job_id, JobDB.user_id == user.id).first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    changes = update.model_dump(exclude_unset=True)#model_dump(exclude_unset=True) returns only the fields the client actually sent
+
+    for field in ("company", "role", "status"):
+        if field in changes and not changes[field]:
+            raise HTTPException(status_code=400, detail=f"{field} cannot be empty")
+
+    for field, value in changes.items():
+        setattr(job, field, value)
+
+    db.commit()#saves it to db
+    db.refresh(job) #reloads the row
+    return job

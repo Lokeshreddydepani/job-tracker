@@ -16,6 +16,13 @@ I built it while job hunting, because I was tracking my own applications in a me
 
 **In progress:** signup and login, so each user sees only their own jobs.
 
+
+## STATUS CODES
+ 200-. success
+ 400-> bad input 
+ 401 -> not logged in
+ 404-> not found(not yours)
+ 422-> FASTAPIs own validation error
 ## Tech stack
 
 | Part | Technology |
@@ -140,3 +147,12 @@ if wee need to addcolumn for existing TABLE:
 downgrade() is the undo. It removes those two columns again, in case you need to go back.
 nullable=True means existing jobs keep working,
  and their new fields are simply empty. A required column would fail on the rows you already have.'''
+
+
+ STATUS UPDATE/JOB UPDATE Function:
+ exclude_unset=True. This is the key idea. model_dump(exclude_unset=True) returns only the fields the client actually sent. Compare two requests:
+
+{"notes": "Call HR"} gives {"notes": "Call HR"}, and the other fields stay untouched.
+{"notes": null} gives {"notes": None}, which clears the note.
+
+setattr(job, field, value). This sets an attribute whose name is in a variable. setattr(job, "notes", "Call HR") does exactly what job.notes = "Call HR"

@@ -13,6 +13,8 @@
          border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
   #message { color: #c0392b; min-height: 1.2em; }
     .meta { color: #666; font-size: 14px; }
+      .job.edit { flex-wrap: wrap; justify-content: flex-start; }
+     .edit-error { color: #c0392b; width: 100%; margin: 0; }
 
 </style>
 </head>
@@ -111,54 +113,111 @@ document.getElementById("signup-btn").addEventListener("click", async () => {
 });
 
 document.getElementById("logout-btn").addEventListener("click", logout);
+function makeInput(placeholder, value, type = "text") {
+  const input = document.createElement("input");
+  input.type = type;
+  input.placeholder = placeholder;
+  input.value = value || "";
+  return input;
+}
 
 async function loadJobs() {
   const res = await api("/jobs");
   const jobs = await res.json();
   list.replaceChildren();
-  for (const job of jobs) {
-    const div = document.createElement("div");
-    div.className = "job";
-
-    const label = document.createElement("span");
-    const bold = document.createElement("b");
-    bold.textContent = job.company;
-    label.append(bold, " - " + job.role);
-
-        if (job.interview_date) {
-      const d = document.createElement("div");
-      d.className = "meta";
-      d.textContent = "Interview: " + job.interview_date;
-      label.appendChild(d);
-    }
-    if (job.notes) {
-      const n = document.createElement("div");
-      n.className = "meta";
-      n.textContent = job.notes;
-      label.appendChild(n);
-    }
-
-    const controls = document.createElement("span");
-    const select = document.createElement("select");
-    for (const s of statuses) {
-      const option = document.createElement("option");
-      option.value = s;
-      option.textContent = s;
-      if (s === job.status) option.selected = true;
-      select.appendChild(option);
-    }
-    select.addEventListener("change", () => changeStatus(job.id, select.value));
-
-    const del = document.createElement("button");
-    del.textContent = "Delete";
-    del.addEventListener("click", () => removeJob(job.id));
-
-    controls.append(select, del);
-    div.append(label, controls);
-    list.appendChild(div);
-  }
+  for (const job of jobs) list.appendChild(viewRow(job));
 }
 
+function viewRow(job) {
+  const div = document.createElement("div");
+  div.className = "job";
+
+  const label = document.createElement("span");
+  const bold = document.createElement("b");
+  bold.textContent = job.company;
+  label.append(bold, " - " + job.role);
+  if (job.interview_date) {
+    const d = document.createElement("div");
+    d.className = "meta";
+    d.textContent = "Interview: " + job.interview_date;
+    label.appendChild(d);
+  }
+  if (job.notes) {
+    const n = document.createElement("div");
+    n.className = "meta";
+    n.textContent = job.notes;
+    label.appendChild(n);
+  }
+
+  const controls = document.createElement("span");
+  const select = document.createElement("select");
+  for (const s of statuses) {
+    const option = document.createElement("option");
+    option.value = s;
+    option.textContent = s;
+    if (s === job.status) option.selected = true;
+    select.appendChild(option);
+  }
+  select.addEventListener("change", () => changeStatus(job.id, select.value));
+
+  const edit = document.createElement("button");
+  edit.textContent = "Edit";
+  edit.addEventListener("click", () => div.replaceWith(editRow(job)));
+
+  const del = document.createElement("button");
+  del.textContent = "Delete";
+  del.addEventListener("click", () => removeJob(job.id));
+
+  controls.append(select, edit, del);
+  div.append(label, controls);
+  return div;
+}
+
+function editRow(job) {
+  const form = document.createElement("form");
+  form.className = "job edit";
+
+  const company = makeInput("Company", job.company);
+  const role = makeInput("Role", job.role);
+  const notes = makeInput("Notes", job.notes);
+  const date = makeInput("Interview date", job.interview_date, "date");
+  company.required = true;
+  role.required = true;
+
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.textContent = "Save";
+
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", () => form.replaceWith(viewRow(job)));
+
+  const error = document.createElement("p");
+  error.className = "edit-error";
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await api("/jobs/" + job.id, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        company: company.value.trim(),
+        role: role.value.trim(),
+        notes: notes.value.trim() || null,
+        interview_date: date.value || null
+      })
+    });
+    if (!res.ok) {
+      error.textContent = "Could not save. Check the fields and try again.";
+      return;
+    }
+    loadJobs();
+  });
+
+  form.append(company, role, notes, date, save, cancel, error);
+  return form;
+}
 document.getElementById("add-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   await api("/jobs", {
